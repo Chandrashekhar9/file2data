@@ -205,3 +205,22 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Project-specific files
+# Output files (keep folder structure but ignore contents)
+output/*
+!output/.gitkeep
+
+# Generated during extraction
+*.csv
+*.db
+*_output.*
+hindi_output.*
+ocr_output*
+
+# Temporary utility files
+check_db.py
+
+# Virtual environment
+env/
+venv/
