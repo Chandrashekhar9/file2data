@@ -51,6 +51,12 @@ python extractor.py input/sample_with_table.pdf output/pdf_test.csv output/pdf_t
   - CSV files for data analysis and Excel compatibility
   - SQLite database for structured queries and applications
 
+### 🚀 **Processing Modes**
+- **Single File**: Process individual documents with custom output paths
+- **Batch Processing**: Process entire folders with automatic organization
+- **Timestamped Output**: Each batch creates organized, timestamped output folders
+- **Progress Tracking**: Real-time processing status and summary reports
+
 ### 🌐 **Language Support**
 - **Hindi OCR**: Full Devanagari script support for Indian documents
 - **Multilingual**: Support for 120+ languages via Tesseract
@@ -132,21 +138,24 @@ python extractor.py document.pdf output.csv output.db --lang=auto
 ### Examples
 
 ```bash
-# Extract Hindi voter lists, government documents
+# Single file processing
 python extractor.py input/hindi_document.pdf output/voter_data.csv output/voter_data.db --lang=hin+eng
-
-# Extract from Excel spreadsheet
 python extractor.py input/spreadsheet.xlsx output/data.csv output/data.db
-
-# Extract English PDF with tables
 python extractor.py input/report.pdf output/tables.csv output/tables.db
+
+# Batch processing (NEW!) - Process entire folders
+python extractor.py input/documents/ --lang=hin+eng
+python extractor.py /path/to/pdf/folder --lang=auto
+python batch_process.py input/government_docs/ --lang=hin+eng
 ```
 
 ## 📁 Project Structure
 
 ```
 file2data/
-├── 📄 extractor.py          # Main extraction script
+├── 📄 extractor.py          # Main extraction script (single file + batch mode)
+├── 📄 batch_process.py      # Dedicated batch processing wrapper
+├── 📄 setup_test.py         # Setup verification & testing
 ├── 📋 requirements.txt      # Python dependencies
 ├── 🧪 test_ocr.py          # OCR setup verification
 ├── 🔬 run_tests.py         # Complete test suite
@@ -155,9 +164,15 @@ file2data/
 │   ├── sample_with_table.pdf
 │   └── input.pdf           # Hindi sample
 ├── 📂 output/              # Generated output files
+│   ├── .gitkeep           # Preserves folder structure
+│   └── batch_YYYYMMDD_HHMMSS/  # Auto-created timestamped folders
+│       ├── file1.csv      # Individual file outputs
+│       ├── file1.db
+│       └── processing_summary.txt  # Batch processing report
 ├── 📂 docs/                # Detailed documentation
 │   ├── TESSERACT_SETUP.md  # OCR installation guide
 │   ├── HINDI_OCR_REPORT.md # Hindi OCR capabilities
+│   ├── USAGE_EXAMPLES.md   # Usage patterns & examples
 │   └── FINAL_STATUS.md     # Development summary
 └── 📂 env/                 # Virtual environment (auto-created)
 ```
@@ -295,6 +310,12 @@ For detailed information, check the `docs/` folder:
 - `--lang=eng` (English only)  
 - `--lang=hin+eng` (Hindi + English, recommended)
 - `--lang=auto` (Auto-detect, default)
+
+**Batch Processing Output:**
+- Creates timestamped folders: `output/foldername_20251117_141814/`
+- Individual CSV and DB files for each processed document
+- Processing summary report with success/failure details
+- Preserves original filenames (sanitized for safe file system usage)
 
 ## 🤝 Contributing
 

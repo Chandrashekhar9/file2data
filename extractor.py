@@ -1,5 +1,6 @@
 import sys
 import os
+import glob
 import pandas as pd
 import pdfplumber
 import camelot
@@ -189,6 +190,118 @@ def extract_from_excel(path):
         print(f"Error reading Excel file: {e}")
         return None
 
+def process_folder(input_folder, output_base_folder='output', ocr_language='auto'):
+    """Process all supported files in a folder and organize outputs."""
+    print(f"🔍 Processing folder: {input_folder}")
+    
+    # Create base output folder if it doesn't exist
+    os.makedirs(output_base_folder, exist_ok=True)
+    
+    # Get folder name for organization
+    folder_name = os.path.basename(input_folder.rstrip('/\\'))
+    if not folder_name:
+        folder_name = "batch_processing"
+    
+    # Create timestamped output folder
+    import datetime
+    timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    output_folder = os.path.join(output_base_folder, f"{folder_name}_{timestamp}")
+    os.makedirs(output_folder, exist_ok=True)
+    
+    print(f"📁 Output folder: {output_folder}")
+    
+    # Find all supported files
+    supported_extensions = ['*.pdf', '*.PDF', '*.xls', '*.XLS', '*.xlsx', '*.XLSX']
+    files_to_process = []
+    
+    for ext in supported_extensions:
+        pattern = os.path.join(input_folder, ext)
+        files_to_process.extend(glob.glob(pattern))
+        # Also check subdirectories
+        pattern_recursive = os.path.join(input_folder, '**', ext)
+        files_to_process.extend(glob.glob(pattern_recursive, recursive=True))
+    
+    # Remove duplicates
+    files_to_process = list(set(files_to_process))
+    
+    if not files_to_process:
+        print("❌ No supported files found in the folder.")
+        print("   Supported formats: PDF, Excel (.xls, .xlsx)")
+        return False
+    
+    print(f"📋 Found {len(files_to_process)} files to process:")
+    for file_path in files_to_process:
+        rel_path = os.path.relpath(file_path, input_folder)
+        print(f"   • {rel_path}")
+    
+    # Process each file
+    results = {"success": [], "failed": []}
+    
+    for i, file_path in enumerate(files_to_process, 1):
+        print(f"\n🔄 Processing {i}/{len(files_to_process)}: {os.path.basename(file_path)}")
+        
+        # Generate output file names
+        base_name = os.path.splitext(os.path.basename(file_path))[0]
+        
+        # Clean filename for output (remove special characters)
+        safe_name = "".join(c for c in base_name if c.isalnum() or c in (' ', '-', '_')).rstrip()
+        safe_name = safe_name.replace(' ', '_')
+        
+        out_csv = os.path.join(output_folder, f"{safe_name}.csv")
+        out_db = os.path.join(output_folder, f"{safe_name}.db")
+        
+        # Process the file
+        try:
+            success = main(file_path, out_csv, out_db, ocr_language)
+            if success:
+                results["success"].append(file_path)
+                print(f"   ✅ Success: {os.path.basename(file_path)}")
+            else:
+                results["failed"].append(file_path)
+                print(f"   ❌ Failed: {os.path.basename(file_path)}")
+        except Exception as e:
+            results["failed"].append(file_path)
+            print(f"   ❌ Error processing {os.path.basename(file_path)}: {str(e)}")
+    
+    # Generate summary
+    print(f"\n📊 Processing Summary:")
+    print(f"   ✅ Successful: {len(results['success'])}")
+    print(f"   ❌ Failed: {len(results['failed'])}")
+    print(f"   📁 Output folder: {output_folder}")
+    
+    if results['failed']:
+        print(f"\n❌ Failed files:")
+        for failed_file in results['failed']:
+            print(f"   • {os.path.basename(failed_file)}")
+    
+    # Create summary report
+    summary_file = os.path.join(output_folder, "processing_summary.txt")
+    with open(summary_file, 'w', encoding='utf-8') as f:
+        f.write(f"Batch Processing Summary\n")
+        f.write(f"="*50 + "\n")
+        f.write(f"Input folder: {input_folder}\n")
+        f.write(f"Output folder: {output_folder}\n")
+        f.write(f"Processing time: {timestamp}\n")
+        f.write(f"OCR Language: {ocr_language}\n\n")
+        
+        f.write(f"Total files found: {len(files_to_process)}\n")
+        f.write(f"Successfully processed: {len(results['success'])}\n")
+        f.write(f"Failed to process: {len(results['failed'])}\n\n")
+        
+        if results['success']:
+            f.write("Successful files:\n")
+            for success_file in results['success']:
+                f.write(f"  ✅ {os.path.basename(success_file)}\n")
+            f.write("\n")
+        
+        if results['failed']:
+            f.write("Failed files:\n")
+            for failed_file in results['failed']:
+                f.write(f"  ❌ {os.path.basename(failed_file)}\n")
+    
+    print(f"📋 Summary report saved: {summary_file}")
+    return len(results['success']) > 0
+
 def main(input_path, out_csv, out_db_path, ocr_language='auto'):
     # Validate input file exists
     if not os.path.exists(input_path):
@@ -287,46 +400,94 @@ def main(input_path, out_csv, out_db_path, ocr_language='auto'):
     return False
 
 if __name__ == '__main__':
-    if len(sys.argv) < 4:
-        print("Usage: python extractor.py <input-file> <output.csv> <output.db> [--lang=LANG]")
+    if len(sys.argv) < 2:
+        print("file2data - Document Data Extractor v2.0")
+        print("=" * 50)
+        print()
+        print("SINGLE FILE MODE:")
+        print("  python extractor.py <input-file> <output.csv> <output.db> [--lang=LANG]")
+        print()
+        print("FOLDER BATCH MODE:")
+        print("  python extractor.py <input-folder> [--lang=LANG]")
+        print("  (Creates organized output folder automatically)")
         print()
         print("Examples:")
-        print("  python extractor.py document.pdf output.csv output.db")
-        print("  python extractor.py document.pdf output.csv output.db --lang=hin+eng")
-        print("  python extractor.py spreadsheet.xlsx output.csv output.db")
+        print("  # Single file")
+        print("  python extractor.py document.pdf output/data.csv output/data.db")
+        print("  python extractor.py document.pdf output/data.csv output/data.db --lang=hin+eng")
         print()
-        print("Supported input formats: PDF, Excel (.xls, .xlsx)")
+        print("  # Process entire folder")
+        print("  python extractor.py input/documents/")
+        print("  python extractor.py /path/to/pdf/folder --lang=hin+eng")
+        print()
+        print("Supported formats: PDF, Excel (.xls, .xlsx)")
         print("Output formats: CSV and SQLite database")
         print()
         print("OCR Language options:")
         print("  --lang=auto     : Auto-detect (Hindi+English for Indian content)")
-        print("  --lang=hin+eng  : Hindi + English")
+        print("  --lang=hin+eng  : Hindi + English (recommended for Indian docs)")
         print("  --lang=hin      : Hindi only")
         print("  --lang=eng      : English only")
         sys.exit(1)
     
-    input_file = sys.argv[1]
-    output_csv = sys.argv[2]
-    output_db = sys.argv[3]
+    # Check if first argument is a folder
+    input_path = sys.argv[1]
     
-    # Parse optional language parameter
-    ocr_lang = 'auto'
-    if len(sys.argv) > 4 and sys.argv[4].startswith('--lang='):
-        ocr_lang = sys.argv[4].split('=')[1]
+    if os.path.isdir(input_path):
+        # FOLDER MODE - Batch processing
+        print("🔄 Batch Processing Mode")
+        
+        # Parse optional language parameter
+        ocr_lang = 'auto'
+        for arg in sys.argv[2:]:
+            if arg.startswith('--lang='):
+                ocr_lang = arg.split('=')[1]
+                break
+        
+        print(f"📁 Input folder: {input_path}")
+        print(f"🌐 OCR Language: {ocr_lang}")
+        
+        success = process_folder(input_path, ocr_language=ocr_lang)
+        
+        if success:
+            print("\n🎉 Batch processing completed!")
+            sys.exit(0)
+        else:
+            print("\n❌ Batch processing failed or no files processed.")
+            sys.exit(1)
     
-    print(f"Data Extractor v1.0")
-    print(f"Input file: {input_file}")
-    print(f"Output CSV: {output_csv}")
-    print(f"Output DB: {output_db}")
-    print("-" * 50)
-    
-    success = main(input_file, output_csv, output_db, ocr_lang)
-    
-    if success:
-        print("-" * 50)
-        print("Extraction completed successfully!")
-        sys.exit(0)
     else:
+        # SINGLE FILE MODE - Original functionality
+        if len(sys.argv) < 4:
+            print("❌ Single file mode requires output paths.")
+            print("Usage: python extractor.py <input-file> <output.csv> <output.db> [--lang=LANG]")
+            print()
+            print("Or use folder mode: python extractor.py <input-folder> [--lang=LANG]")
+            sys.exit(1)
+    
+        input_file = sys.argv[1]
+        output_csv = sys.argv[2]
+        output_db = sys.argv[3]
+        
+        # Parse optional language parameter
+        ocr_lang = 'auto'
+        if len(sys.argv) > 4 and sys.argv[4].startswith('--lang='):
+            ocr_lang = sys.argv[4].split('=')[1]
+        
+        print(f"📄 Single File Processing Mode")
+        print(f"📂 Input file: {input_file}")
+        print(f"📋 Output CSV: {output_csv}")
+        print(f"🗄️  Output DB: {output_db}")
+        print(f"🌐 OCR Language: {ocr_lang}")
         print("-" * 50)
-        print("Extraction failed. Check the error messages above.")
-        sys.exit(1)
+        
+        success = main(input_file, output_csv, output_db, ocr_lang)
+        
+        if success:
+            print("-" * 50)
+            print("✅ Extraction completed successfully!")
+            sys.exit(0)
+        else:
+            print("-" * 50)
+            print("❌ Extraction failed. Check the error messages above.")
+            sys.exit(1)

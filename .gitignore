@@ -211,6 +211,9 @@ __marimo__/
 output/*
 !output/.gitkeep
 
+input/*
+!input/.gitkeep
+
 # Generated during extraction
 *.csv
 *.db
